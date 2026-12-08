@@ -31,3 +31,14 @@ jobs:
         run: |
           python python/preprocessing/prepare_time_series.py
           python python/modeling/aqi_forecast.py
+
+      # The committed results and figures are this job's outputs (README, "Reproducibility").
+      - name: Upload the results
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            results/metrics.json
+            data/processed/delhi_daily.csv
+            data/processed/delhi_predictions.csv
+            docs/figures/
