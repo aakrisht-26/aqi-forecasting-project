@@ -1,15 +1,15 @@
 {
   "city": "Delhi",
-  "trees": 178,
+  "trees": 195,
   "train_days": 1445,
   "periods": {
     "test_2019": {
       "xgboost": {
         "days": 365,
-        "mae": 31.56,
-        "rmse": 43.04,
-        "skill_vs_persistence": 0.18,
-        "category_accuracy": 0.718
+        "mae": 31.12,
+        "rmse": 42.67,
+        "skill_vs_persistence": 0.191,
+        "category_accuracy": 0.721
       },
       "persistence (yesterday's AQI)": {
         "days": 365,
@@ -29,10 +29,10 @@
     "covid_2020_h1": {
       "xgboost": {
         "days": 183,
-        "mae": 27.97,
-        "rmse": 36.66,
-        "skill_vs_persistence": 0.054,
-        "category_accuracy": 0.716
+        "mae": 28.28,
+        "rmse": 37.01,
+        "skill_vs_persistence": 0.044,
+        "category_accuracy": 0.71
       },
       "persistence (yesterday's AQI)": {
         "days": 183,

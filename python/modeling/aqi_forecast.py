@@ -28,7 +28,7 @@ from xgboost import XGBRegressor  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 42
 PARAMS = dict(n_estimators=2000, learning_rate=0.03, max_depth=4, subsample=0.8,
-              colsample_bytree=0.8, min_child_weight=5, random_state=SEED, n_jobs=-1)
+              colsample_bytree=0.8, min_child_weight=5, random_state=SEED, n_jobs=1)
 
 
 def metrics(actual: pd.Series, predicted: np.ndarray, persistence: pd.Series) -> dict:

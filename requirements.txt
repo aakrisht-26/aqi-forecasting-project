@@ -1,9 +1,11 @@
-pandas>=2.0
-numpy>=1.24
-matplotlib>=3.7
-xgboost>=2.0
+# Exact versions, so the numbers in the README reproduce (python/modeling/aqi_forecast.py
+# also trains single-threaded for the same reason). Tested with Python 3.12.
+pandas==3.1.2
+numpy==2.5.5
+matplotlib==3.11.2
+xgboost==3.4.1
 # XGBRegressor is XGBoost's scikit-learn interface, which needs scikit-learn
-scikit-learn>=1.3
-pytest>=7.0
+scikit-learn==1.9.1
+pytest==9.2.0
 # Only for python/database/load_to_mysql.py
-mysql-connector-python>=8.0
+mysql-connector-python==26.10.0
