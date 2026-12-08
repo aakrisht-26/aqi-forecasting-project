@@ -1,76 +1,59 @@
-import pandas as pd
-import mysql.connector
+"""Build one city's daily series from data/raw/city_day.csv.
 
-# =========================
-# CONFIGURATION
-# =========================
-CITY = "Delhi"   # change if you want another city
+Every calendar day between the city's first and last record gets a row. Days the
+source does not cover stay empty (NaN): the model handles missing inputs, and a day
+with no AQI is never used as a target.
 
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "aakrisht",  
-    "database": "urban_aqi"
-}
-
-# =========================
-# STEP 1: CONNECT TO MYSQL
-# =========================
-conn = mysql.connector.connect(**DB_CONFIG)
-
-query = f"""
-SELECT date, aqi
-FROM city_daily_aqi
-WHERE city = '{CITY}'
-ORDER BY date;
+Usage: python python/preprocessing/prepare_time_series.py [--city Delhi]
 """
 
-df = pd.read_sql(query, conn)
-conn.close()
+import argparse
+from pathlib import Path
 
-print(f"Loaded {len(df)} rows for city: {CITY}")
+import pandas as pd
 
-# =========================
-# STEP 2: BASIC CLEANING
-# =========================
-df['date'] = pd.to_datetime(df['date'])
+ROOT = Path(__file__).resolve().parents[2]
+RAW = ROOT / "data" / "raw" / "city_day.csv"
+PROCESSED = ROOT / "data" / "processed"
 
-# Check missing values
-missing_before = df['aqi'].isna().sum()
-print("Missing AQI before cleaning:", missing_before)
+# Source column -> name used in this project
+COLUMNS = {
+    "AQI": "aqi",
+    "PM2.5": "pm25",
+    "PM10": "pm10",
+    "NO2": "no2",
+    "CO": "co",
+    "SO2": "so2",
+    "O3": "o3",
+}
 
-# Forward fill missing AQI
-df['aqi'] = df['aqi'].ffill()
 
-# Drop any remaining NaNs (usually at start)
-df = df.dropna()
+def load_city(city: str, raw: Path = RAW) -> pd.DataFrame:
+    df = pd.read_csv(raw, parse_dates=["Date"])
+    df = df[df["City"] == city]
+    if df.empty:
+        raise SystemExit(f"No rows for city {city!r} in {raw}")
+    df = df.set_index("Date").sort_index()[list(COLUMNS)].rename(columns=COLUMNS)
+    days = pd.date_range(df.index.min(), df.index.max(), freq="D")
+    df = df.reindex(days)
+    df.index.name = "date"
+    return df
 
-missing_after = df['aqi'].isna().sum()
-print("Missing AQI after cleaning:", missing_after)
 
-# =========================
-# STEP 3: SET TIME INDEX
-# =========================
-df = df.set_index('date')
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--city", default="Delhi")
+    args = parser.parse_args()
 
-print("\nTime series preview:")
-print(df.head())
+    df = load_city(args.city)
+    PROCESSED.mkdir(parents=True, exist_ok=True)
+    out = PROCESSED / f"{args.city.lower()}_daily.csv"
+    df.to_csv(out)
 
-# =========================
-# STEP 4: BASIC SANITY CHECKS
-# =========================
-print("\nTime range:")
-print("Start:", df.index.min())
-print("End  :", df.index.max())
+    print(f"{args.city}: {len(df)} days, {df.index.min().date()} to {df.index.max().date()}")
+    print(f"Days without an AQI value: {df['aqi'].isna().sum()}")
+    print(f"Saved {out.relative_to(ROOT)}")
 
-print("\nAQI statistics:")
-print(df['aqi'].describe())
 
-# =========================
-# STEP 5: SAVE CLEAN DATA (OPTIONAL BUT PROFESSIONAL)
-# =========================
-output_path = f"E:\AQI project\data\processed\{CITY.lower()}_aqi_timeseries.csv"
-df.to_csv(output_path)
-
-print(f"\nClean time series saved to: {output_path}")
-print("✅ Preprocessing completed successfully")
+if __name__ == "__main__":
+    main()
