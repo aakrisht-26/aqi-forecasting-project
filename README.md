@@ -10,11 +10,11 @@ Test year 2019 (365 days), next-day forecasts, model trained only on 2015 to 201
 
 | Model | MAE | RMSE | Skill vs yesterday's AQI | AQI category correct |
 | --- | --- | --- | --- | --- |
-| **XGBoost** | **31.6** | **43.0** | **18% lower MAE** | **71.8%** |
+| **XGBoost** | **31.3** | **43.1** | **19% lower MAE** | **71.8%** |
 | Yesterday's AQI (persistence) | 38.5 | 54.0 | baseline | 64.7% |
 | Mean of the last 7 days | 56.1 | 75.8 | 46% higher MAE | 49.3% |
 
-The first half of 2020 is reported apart, because the COVID-19 lockdown from late March changed pollution in a way no training year shows. There XGBoost's MAE is 28.0 against 29.6 for persistence (5% lower), and it gets the category right on 71.6% of days against 71.0%: the edge shrinks when the pattern shifts.
+The first half of 2020 is reported apart, because the COVID-19 lockdown from late March changed pollution in a way no training year shows. There XGBoost's MAE is 28.6 against 29.6 for persistence (3% lower), and it gets the category right on 69.9% of days against 71.0% for persistence: when the pattern shifts, the model's edge over yesterday's value nearly disappears.
 
 ![Actual and forecast AQI for Delhi through 2019](docs/figures/forecast_2019.png)
 
@@ -24,7 +24,7 @@ The first half of 2020 is reported apart, because the COVID-19 lockdown from lat
 
 1. **Data** (`python/preprocessing/prepare_time_series.py`): Delhi's rows of `data/raw/city_day.csv`, one row per calendar day from 2015-01-01 to 2020-07-01 (2,009 days, 10 without an AQI value). Missing days stay empty instead of being filled in.
 2. **Features** (`python/modeling/features.py`): for day *t*, only what was known by the end of day *t-1*: AQI 1, 2, 3, 7, 14 and 30 days back, 3, 7 and 14-day averages, the 7-day spread, yesterday's change, yesterday's PM2.5, PM10, NO2, CO, SO2 and O3, and the season (a sine and cosine of the day of the year) and day of the week.
-3. **Model** (`python/modeling/aqi_forecast.py`): XGBoost regression. The number of trees (178) is chosen by early stopping on 2018, then the model is refit on every day before 2019. The split is by time, never random, so the test year is truly unseen.
+3. **Model** (`python/modeling/aqi_forecast.py`): XGBoost regression. The number of trees (187) is chosen by early stopping on 2018, then the model is refit on every day before 2019. The split is by time, never random, so the test year is truly unseen.
 4. **Storage** (optional, `python/database/load_to_mysql.py` and `sql/schema.sql`): the daily series and the predictions go into MySQL, ready for a Power BI report.
 
 `tests/test_features.py` changes every value from day *t* onward and checks that the features of day *t* do not move, so the model cannot see the answer it is predicting.
@@ -52,6 +52,10 @@ The forecast script prints the table above and writes `results/metrics.json`, `d
 
 To load MySQL (optional): run `sql/schema.sql` once, set `MYSQL_PASSWORD` (and `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_DATABASE` if they differ from localhost, root and urban_aqi), then `python python/database/load_to_mysql.py`.
 
+## Reproducibility
+
+The versions in `requirements.txt` are exact, the seed is fixed and the model trains on one thread, so a run on one machine repeats exactly. XGBoost still builds slightly different trees on different operating systems: on Windows the same code chooses 195 trees and reaches an MAE of 31.1 on 2019. The committed results, figures and predictions are the outputs of the CI job (Ubuntu, Python 3.12), which uploads them on every run.
+
 ## Project structure
 
 ```
@@ -69,7 +73,7 @@ tests/                                the no-look-ahead test of the features
 
 - One city and one step ahead: the model forecasts tomorrow only, and weather (wind, temperature, rain), the main driver of day-to-day changes, is not in the data.
 - The data ends in July 2020, so the model has never seen the post-lockdown years.
-- An 18% gain over persistence is modest: next-day AQI is mostly yesterday's AQI, and the hard days are sudden jumps such as Diwali and crop-burning spikes in November.
+- A 19% gain over persistence is modest: next-day AQI is mostly yesterday's AQI, and the hard days are sudden jumps such as Diwali and crop-burning spikes in November.
 
 ## Data
 
