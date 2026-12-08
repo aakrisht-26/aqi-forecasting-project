@@ -1,93 +1,80 @@
-Urban Air Quality Forecasting System
+# Delhi AQI Forecasting
 
-Overview
-This project focuses on predicting Air Quality Index (AQI) using machine learning. It follows a complete pipeline starting from data preprocessing to model prediction and visualization. The goal is to build a practical system that can forecast AQI values and help in understanding pollution trends.
-The project combines Python-based modeling, MySQL for storage, and Power BI for visualization.
+[![CI](https://github.com/aakrisht-26/aqi-forecasting-project/actions/workflows/ci.yml/badge.svg)](https://github.com/aakrisht-26/aqi-forecasting-project/actions/workflows/ci.yml)
 
-Features:
-AQI prediction using XGBoost regression
-Time-series feature engineering (lag values, rolling averages, trends)
-Model evaluation using MAE, RMSE, and accuracy
-Storage of predictions in MySQL
-Visualization using Power BI dashboard
-Modular structure for different stages of the pipeline
+Forecasts tomorrow's Air Quality Index (AQI) for Delhi from official daily monitoring data, with XGBoost, and measures the forecast against simple baselines on a year the model never saw. The predictions can be loaded into MySQL for a Power BI report.
 
-Tech Stack:
-Python
-Pandas, NumPy, XGBoost, Scikit-learn, Matplotlib
-MySQL
-Power BI
+## Results
 
-Project Structure:
-AQI Project/
-│
-├── python/
-│   ├── ingestion/
-│   ├── preprocessing/
-│   ├── modeling/
-│   ├── evaluation/
-│
-├── sql/
-│   └── aqi_predictions.sql
-│
-├── docs/
-│   ├── aqi_prediction.png
-│   └── feature_importance.png
-│
-├── power bi/
-│   └── Delhi AQI Dashboard.pbix
-│
-├── requirements.txt
-└── README.md
+Test year 2019 (365 days), next-day forecasts, model trained only on 2015 to 2018:
 
-Workflow:
-Raw Data → Preprocessing → Feature Engineering → Model Training → Predictions → MySQL → Power BI Dashboard
+| Model | MAE | RMSE | Skill vs yesterday's AQI | AQI category correct |
+| --- | --- | --- | --- | --- |
+| **XGBoost** | **31.6** | **43.0** | **18% lower MAE** | **71.8%** |
+| Yesterday's AQI (persistence) | 38.5 | 54.0 | baseline | 64.7% |
+| Mean of the last 7 days | 56.1 | 75.8 | 46% higher MAE | 49.3% |
 
-Model Performance:-
-MAE: 9.06
-RMSE: 11.58
-Accuracy: 88.91%
+The first half of 2020 is reported apart, because the COVID-19 lockdown from late March changed pollution in a way no training year shows. There XGBoost's MAE is 28.0 against 29.6 for persistence (5% lower), and it gets the category right on 71.6% of days against 71.0%: the edge shrinks when the pattern shifts.
 
-Tolerance-based accuracy:
-±15: 81.15%
-±20: 92.35%
-±30: 98.63%
+![Actual and forecast AQI for Delhi through 2019](docs/figures/forecast_2019.png)
 
-Dashboard:-
-The Power BI dashboard shows:
+"AQI category correct" means the forecast falls in the same CPCB band as the actual value (Good, Satisfactory, Moderate, Poor, Very Poor, Severe), which is what a reader of an air-quality warning acts on.
 
-Actual vs predicted AQI
-Monthly AQI trends
-Error distribution
-Filters for month-wise analysis
+## How it works
 
-Database:-
-MySQL is used to store predicted AQI values. This allows structured storage and makes it easier to connect with Power BI for visualization.
+1. **Data** (`python/preprocessing/prepare_time_series.py`): Delhi's rows of `data/raw/city_day.csv`, one row per calendar day from 2015-01-01 to 2020-07-01 (2,009 days, 10 without an AQI value). Missing days stay empty instead of being filled in.
+2. **Features** (`python/modeling/features.py`): for day *t*, only what was known by the end of day *t-1*: AQI 1, 2, 3, 7, 14 and 30 days back, 3, 7 and 14-day averages, the 7-day spread, yesterday's change, yesterday's PM2.5, PM10, NO2, CO, SO2 and O3, and the season (a sine and cosine of the day of the year) and day of the week.
+3. **Model** (`python/modeling/aqi_forecast.py`): XGBoost regression. The number of trees (178) is chosen by early stopping on 2018, then the model is refit on every day before 2019. The split is by time, never random, so the test year is truly unseen.
+4. **Storage** (optional, `python/database/load_to_mysql.py` and `sql/schema.sql`): the daily series and the predictions go into MySQL, ready for a Power BI report.
 
-How to Run:-
-Clone the repository:
+`tests/test_features.py` changes every value from day *t* onward and checks that the features of day *t* do not move, so the model cannot see the answer it is predicting.
+
+![The 12 most important features](docs/figures/feature_importance.png)
+
+Yesterday's AQI and yesterday's PM2.5 carry most of the signal, as expected: PM2.5 usually sets Delhi's AQI.
+
+## Run it
+
+Python 3.10 or newer:
+
+```
 git clone https://github.com/aakrisht-26/aqi-forecasting-project.git
 cd aqi-forecasting-project
-
-Create virtual environment:
-
 python -m venv venv
-venv\Scripts\activate
-
-Install dependencies:
-
+venv\Scripts\activate            # macOS or Linux: source venv/bin/activate
 pip install -r requirements.txt
-
-Run the model:
+python python/preprocessing/prepare_time_series.py
 python python/modeling/aqi_forecast.py
+pytest -q
+```
 
+The forecast script prints the table above and writes `results/metrics.json`, `data/processed/delhi_predictions.csv` and the two figures in `docs/figures/`. Both scripts take `--city` for any of the 26 cities in the data.
 
-Future Work:
-Try deep learning models like LSTM
-Add real-time data using APIs
-Deploy using Flask or FastAPI
-Automate pipeline
+To load MySQL (optional): run `sql/schema.sql` once, set `MYSQL_PASSWORD` (and `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_DATABASE` if they differ from localhost, root and urban_aqi), then `python python/database/load_to_mysql.py`.
 
-Author:-
-Aakrisht Yadav
-B.Tech CSE (Data Science)
+## Project structure
+
+```
+data/raw/city_day.csv                 daily air quality for 26 Indian cities (source below)
+data/processed/                       Delhi's daily series and the 2019 and 2020 predictions
+python/preprocessing/                 builds the daily series of one city
+python/modeling/                      features, model, evaluation and figures
+python/database/                      optional MySQL loader
+sql/schema.sql                        MySQL tables
+results/metrics.json                  every number in the Results table
+tests/                                the no-look-ahead test of the features
+```
+
+## Limitations
+
+- One city and one step ahead: the model forecasts tomorrow only, and weather (wind, temperature, rain), the main driver of day-to-day changes, is not in the data.
+- The data ends in July 2020, so the model has never seen the post-lockdown years.
+- An 18% gain over persistence is modest: next-day AQI is mostly yesterday's AQI, and the hard days are sudden jumps such as Diwali and crop-burning spikes in November.
+
+## Data
+
+[Air Quality Data in India (2015 - 2020)](https://www.kaggle.com/datasets/rohanrao/air-quality-data-in-india) by Vopani on Kaggle (CC0: Public Domain), compiled from the Central Pollution Control Board's public data (https://cpcb.nic.in). Only `city_day.csv` is included.
+
+## Author
+
+Aakrisht Yadav, B.Tech CSE (Data Science)
